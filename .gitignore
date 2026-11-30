@@ -1,0 +1,14 @@
+node_modules/
+teams-tab/node_modules/
+teams-tab/build/
+
+# Secretos y configuración local
+local.settings.json
+.env
+.env.*
+
+# Azure Functions Core Tools
+.azurefunctions/
+bin/
+obj/
+*.log
