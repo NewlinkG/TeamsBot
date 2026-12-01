@@ -40,6 +40,26 @@ func start
 | Pestaña | `http://localhost:7071/api/tabs/` (fuera de Teams no obtiene contexto de usuario) |
 | Conversación con el bot | requiere túnel (dev tunnels / ngrok) y un registro de bot de desarrollo; **no** apuntar el bot de producción a un túnel |
 
+## Pestaña "Mis tickets"
+
+El build se commitea en `tabs-portal/` (lo sirve `api-tabs`). Para regenerarlo:
+
+```bash
+cd teams-tab && npm ci && DISABLE_ESLINT_PLUGIN=true npm run build
+```
+
+```bash
+rm -rf ../tabs-portal && cp -r build ../tabs-portal
+```
+
+`DISABLE_ESLINT_PLUGIN` hace falta porque los overrides de `brace-expansion` rompen el ESLint de
+`react-scripts` ("expand is not a function"); se va con la migración a Vite.
+
+La pestaña llama a `/api/tickets` con el token SSO de Teams (`authentication.getAuthToken()`).
+Fuera de Teams no hay token, así que en el navegador local solo se ve el mensaje de error.
+Requiere `TAB_SSO_CLIENT_ID`, `TAB_SSO_RESOURCE` y `TenantId` en las App Settings, y el bloque
+`webApplicationInfo` en el manifiesto de la app de Teams.
+
 ## Rollback
 
 El workflow `Build and deploy … newlinker-fn` acepta un `ref` al lanzarlo a mano. Para volver

@@ -38,6 +38,10 @@
     "HELPDESK_DEFAULT_GROUP": "",
     "HELPDESK_WEBHOOK_SECRET": "",
 
+    "TenantId": "",
+    "TAB_SSO_CLIENT_ID": "",
+    "TAB_SSO_RESOURCE": "api://newlinker-fn.azurewebsites.net/<TAB_SSO_CLIENT_ID>",
+
     "PING_URL": "http://localhost:7071/api/keepalive"
   }
 }

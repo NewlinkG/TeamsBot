@@ -5,9 +5,11 @@
 
 ## Abierto
 
-- **`/api/tickets` anónimo, confía en el email de la petición.** Verificado que responde sin
-  auth (2026-11-12); no se probó con un email real para no leer datos ajenos. Es lo primero de
-  la Fase 1 en `docs/adopcion.md`.
+- **SSO de la pestaña hecho en código, falta Entra y el manifiesto.** El servidor ya exige el
+  token de Teams y rechaza todo lo demás (probado en local con token ausente, falso y de otra
+  audiencia). El caso con token válido no se probó: requiere la app de Entra "OrbIT Tab". Se
+  despliega todo junto: si se despliega el código antes que el manifiesto, la pestaña deja de
+  cargar (el bot no se ve afectado).
 - **Permisos de Notion aplanados.** Ingesta todo lo que ve la integración y lo responde a
   cualquiera en Teams. Falta decidir con el equipo qué espacios son públicos internos.
 - **SAS de un año sobre archivos de Notion.** Abierto hasta resolver el punto anterior, porque
@@ -39,6 +41,15 @@
   pasar a `async`/`await`. El adapter ya escribe el 401/500 antes de rechazar, así que el camino
   con token válido queda idéntico; pasar a `async` cambiaba cómo el host cierra la respuesta y
   no se puede probar en local sin un bot registrado.
+- **SSO con una app de Entra nueva ("OrbIT Tab", single-tenant)**, no reutilizando la del bot
+  (2026-12-01). La app del bot es multi-tenant con cuentas personales de Microsoft, lo que
+  complica exponer `api://newlinker-fn.azurewebsites.net/...`, y tocarla arriesga el bot, cuyo
+  registro MultiTenant ya no se podría recrear igual.
+- **El email para Zammad sigue derivándose del UPN** (parte local + `@newlink-group.com`),
+  igual que hacía la pestaña, pero ahora del UPN del token y no de la petición. Cambiar la
+  regla queda para cuando se corrija la adivinanza de emails en el bot.
+- **Al cerrar desde la pestaña se guarda el comentario del diálogo**; antes se pedía y se
+  descartaba.
 - **Local apunta a los servicios de producción** con timers e Insights apagados, en vez de
   montar un entorno de dev completo: con ~2 mensajes al día no justifica duplicar Pinecone,
   OpenAI y Zammad. Riesgo aceptado: Zammad y el blob de referencias son reales.
