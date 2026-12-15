@@ -4,7 +4,7 @@
 const jwt = require('jsonwebtoken');
 const jwksClient = require('jwks-rsa');
 
-const CLIENT_ID = process.env.TAB_SSO_CLIENT_ID;   // app registration "OrbIT Tab"
+const CLIENT_ID = process.env.TAB_SSO_CLIENT_ID;   // app registration "OrbIT" (la misma del bot)
 const TENANT_ID = process.env.TenantId;            // tenant de Newlink
 const RESOURCE  = process.env.TAB_SSO_RESOURCE;    // api://<dominio>/<CLIENT_ID>
 const SCOPE     = 'access_as_user';

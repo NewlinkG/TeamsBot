@@ -60,6 +60,21 @@ Fuera de Teams no hay token, así que en el navegador local solo se ve el mensaj
 Requiere `TAB_SSO_CLIENT_ID`, `TAB_SSO_RESOURCE` y `TenantId` en las App Settings, y el bloque
 `webApplicationInfo` en el manifiesto de la app de Teams.
 
+## App de Teams (manifiesto)
+
+El paquete vive en `teams-app/` (manifiesto e íconos). El push **no** lo publica: se sube a
+mano en Teams Admin Center → Manage apps → OrbIT → *Upload file*. Antes de subir, incrementar
+`version` (Teams rechaza una igual o menor) y no cambiar `id`, `entityId` ni los `scopes` de las
+pestañas: cambiarlos mueve o borra la pestaña a quien ya la tiene.
+
+```powershell
+Compress-Archive -Path teams-app\manifest.json,teams-app\color.png,teams-app\outline.png -DestinationPath teams-app\OrbIT-<version>.zip -Force
+```
+
+`webApplicationInfo` apunta a la app de Entra "OrbIT" (la misma del bot), que expone
+`api://newlinker-fn.azurewebsites.net/<appId>` con el scope `access_as_user` preautorizado
+para los clientes de Teams. No usar "ZAMMAD SSO": es el login del helpdesk.
+
 ## Rollback
 
 El workflow `Build and deploy … newlinker-fn` acepta un `ref` al lanzarlo a mano. Para volver

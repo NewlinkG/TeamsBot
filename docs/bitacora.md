@@ -5,11 +5,11 @@
 
 ## Abierto
 
-- **SSO de la pestaña hecho en código, falta Entra y el manifiesto.** El servidor ya exige el
-  token de Teams y rechaza todo lo demás (probado en local con token ausente, falso y de otra
-  audiencia). El caso con token válido no se probó: requiere la app de Entra "OrbIT Tab". Se
-  despliega todo junto: si se despliega el código antes que el manifiesto, la pestaña deja de
-  cargar (el bot no se ve afectado).
+- **SSO de la pestaña: falta subir el manifiesto 1.5.1 y desplegar.** Entra y App Settings
+  listos (2026-12-14). El caso con token válido no se probó: solo se puede dentro de Teams.
+  Orden: subir `teams-app/OrbIT-1.5.1.zip` en el Admin Center, después merge a `main`. Si se
+  despliega antes, la pestaña muestra el error de carga (el bot no se ve afectado). Respaldo de
+  la app "OrbIT" previo al cambio en el scratchpad de la sesión, no en el repo.
 - **Permisos de Notion aplanados.** Ingesta todo lo que ve la integración y lo responde a
   cualquiera en Teams. Falta decidir con el equipo qué espacios son públicos internos.
 - **SAS de un año sobre archivos de Notion.** Abierto hasta resolver el punto anterior, porque
@@ -41,10 +41,13 @@
   pasar a `async`/`await`. El adapter ya escribe el 401/500 antes de rechazar, así que el camino
   con token válido queda idéntico; pasar a `async` cambiaba cómo el host cierra la respuesta y
   no se puede probar en local sin un bot registrado.
-- **SSO con una app de Entra nueva ("OrbIT Tab", single-tenant)**, no reutilizando la del bot
-  (2026-12-01). La app del bot es multi-tenant con cuentas personales de Microsoft, lo que
-  complica exponer `api://newlinker-fn.azurewebsites.net/...`, y tocarla arriesga el bot, cuyo
-  registro MultiTenant ya no se podría recrear igual.
+- **SSO sobre la app de Entra "OrbIT" (la del bot)** (2026-12-14), no sobre "ZAMMAD SSO" ni
+  una app nueva. El manifiesto 1.5.0 apuntaba a "ZAMMAD SSO" (sin clientes preautorizados, así
+  que nunca funcionó); se descartó porque es el login del helpdesk y no hay que acoplar Orbit a
+  ella. Los cambios en "OrbIT" solo agregan (URI, scope, preauth): la autenticación del bot no
+  los usa. Entra aceptó el URI con dominio pese a que la app admite cuentas personales.
+- **El manifiesto de Teams se versiona en `teams-app/`** (2026-12-14). Nunca estuvo en el
+  repo; se recuperó de la carpeta local de quien lo publicó.
 - **El email para Zammad sigue derivándose del UPN** (parte local + `@newlink-group.com`),
   igual que hacía la pestaña, pero ahora del UPN del token y no de la petición. Cambiar la
   regla queda para cuando se corrija la adivinanza de emails en el bot.

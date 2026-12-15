@@ -47,8 +47,8 @@ dependencias (sep–oct 2025). Sin tests (los de `teams-tab` son los de plantill
 1. **`/api/tickets` es anónimo y confía en el email recibido.** Cualquiera con la URL puede
    listar, comentar y cerrar tickets de cualquier persona. Verificado que responde sin auth
    (400 "Missing email"); no se probó con un email real. **Resuelto en código en
-   `chore/fase-0`** (token SSO de Teams validado en el servidor); falta la app de Entra, las
-   App Settings y el manifiesto para que funcione en producción. Además, cerrar desde la
+   `chore/fase-0`** (token SSO de Teams validado en el servidor). Entra y App Settings
+   configurados el 2026-12-14; falta subir el manifiesto 1.5.1 y desplegar. Además, cerrar desde la
    pestaña llamaba a `/tickets/10<id>`, o sea a otro ticket; corregido.
 2. **Orbit aplana los permisos de Notion.** Indexa todo lo que la integración puede leer y lo
    responde a cualquiera que hable con el bot. Lo restringido en Notion deja de serlo en Teams.

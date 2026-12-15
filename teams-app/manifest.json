@@ -1,0 +1,68 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.16/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.16",
+  "version": "1.5.1",
+  "id": "8e86a869-c750-4da4-a17e-93e14bb91f51",
+  "packageName": "com.newlinker.bot",
+  "developer": {
+    "name": "Alfred Vilsmeier",
+    "websiteUrl": "https://helpdesk.newlink-group.com",
+    "privacyUrl": "https://media.newlink-group.com/OrbIT/OrbIT_Privacy_Policy.html",
+    "termsOfUseUrl": "https://media.newlink-group.com/OrbIT/OrbIT_Terms_Conditions.html"
+  },
+  "name": {
+    "short": "OrbIT",
+    "full": "Orbital Response Bot – Incident Tracking & IT"
+  },
+  "description": {
+    "short": "AI-powered companion for streamlined incident tracking and IT support in Teams.",
+    "full": "OrbIT is Newlink’s internal IT support assistant built right into Teams. It logs and updates incidents in our ticketing system, surfaces relevant knowledge-base articles, and walks users through common fixes. Teams can also check ticket status, receive proactive alerts when something changes, and seamlessly escalate complex issues to the IT operations team—all without leaving your chat."
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "accentColor": "#0063B1",
+  "bots": [
+    {
+      "botId": "6bfe8329-9e6d-4228-88b8-8020746d7ac1",
+      "scopes": ["personal", "team", "groupchat"],
+      "supportsFiles": true,
+      "isNotificationOnly": false
+    }
+  ],
+  "webApplicationInfo": {
+    "id": "6bfe8329-9e6d-4228-88b8-8020746d7ac1",
+    "resource": "api://newlinker-fn.azurewebsites.net/6bfe8329-9e6d-4228-88b8-8020746d7ac1"
+  },
+  "staticTabs": [
+    {
+      "entityId": "Tickets",
+      "name": "My Tickets",
+      "contentUrl": "https://newlinker-fn.azurewebsites.net/api/tabs",
+      "websiteUrl": "https://helpdesk.newlink-group.com/",
+      "scopes": ["personal"]
+    }
+  ],
+  "configurableTabs": [
+    {
+      "configurationUrl": "https://newlinker-fn.azurewebsites.net/api/tabs",
+      "canUpdateConfiguration": true,
+      "scopes": ["groupchat"]
+    }
+  ],
+  "permissions": [
+    "identity",
+    "messageTeamMembers"
+  ],
+  "devicePermissions": [
+    "media",
+    "geolocation",
+    "notifications"
+  ],
+  "validDomains": [
+    "newlinker-fn.azurewebsites.net",
+    "newlink-group.com",
+    "helpdesk.newlink-group.com"
+  ]
+}

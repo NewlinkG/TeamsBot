@@ -1,6 +1,7 @@
 node_modules/
 teams-tab/node_modules/
 teams-tab/build/
+teams-app/*.zip
 
 # Secretos y configuración local
 local.settings.json
