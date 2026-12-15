@@ -1,9 +1,9 @@
 {
-  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.16/MicrosoftTeams.schema.json",
-  "manifestVersion": "1.16",
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.25",
   "version": "1.5.1",
+  "supportsChannelFeatures": "tier1",
   "id": "8e86a869-c750-4da4-a17e-93e14bb91f51",
-  "packageName": "com.newlinker.bot",
   "developer": {
     "name": "Alfred Vilsmeier",
     "websiteUrl": "https://helpdesk.newlink-group.com",
@@ -26,7 +26,7 @@
   "bots": [
     {
       "botId": "6bfe8329-9e6d-4228-88b8-8020746d7ac1",
-      "scopes": ["personal", "team", "groupchat"],
+      "scopes": ["personal", "team", "groupChat"],
       "supportsFiles": true,
       "isNotificationOnly": false
     }
@@ -48,7 +48,7 @@
     {
       "configurationUrl": "https://newlinker-fn.azurewebsites.net/api/tabs",
       "canUpdateConfiguration": true,
-      "scopes": ["groupchat"]
+      "scopes": ["groupChat"]
     }
   ],
   "permissions": [
