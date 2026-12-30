@@ -2,9 +2,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { HashRouter, Routes, Route } from "react-router-dom";
 import './index.css';
-import TicketsTab from './TicketsTab';       // ✅ this was missing
+import TicketsTab from './TicketsTab';
 import CommentModal from './CommentModal';
-import reportWebVitals from './reportWebVitals';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
@@ -18,4 +17,3 @@ root.render(
   </React.StrictMode>
 );
 
-reportWebVitals();

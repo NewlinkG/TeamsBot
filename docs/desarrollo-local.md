@@ -45,15 +45,10 @@ func start
 El build se commitea en `tabs-portal/` (lo sirve `api-tabs`). Para regenerarlo:
 
 ```bash
-cd teams-tab && npm ci && DISABLE_ESLINT_PLUGIN=true npm run build
+cd teams-tab && npm ci && npm run build
 ```
 
-```bash
-rm -rf ../tabs-portal && cp -r build ../tabs-portal
-```
-
-`DISABLE_ESLINT_PLUGIN` hace falta porque los overrides de `brace-expansion` rompen el ESLint de
-`react-scripts` ("expand is not a function"); se va con la migración a Vite.
+El build (Vite) escribe directamente en `tabs-portal/` y borra el anterior.
 
 La pestaña llama a `/api/tickets` con el token SSO de Teams (`authentication.getAuthToken()`).
 Fuera de Teams no hay token, así que en el navegador local solo se ve el mensaje de error.
