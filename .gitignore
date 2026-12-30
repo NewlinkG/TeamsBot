@@ -13,3 +13,7 @@ local.settings.json
 bin/
 obj/
 *.log
+
+# Notas internas: el repo es publico
+docs/adopcion.md
+docs/bitacora.md
