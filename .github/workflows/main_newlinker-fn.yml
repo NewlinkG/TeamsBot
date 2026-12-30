@@ -5,11 +5,14 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit, tag o rama a desplegar (rollback: el SHA de la versión anterior). Vacío = rama elegida arriba.'
+        required: false
+        default: ''
 
-# Grant permissions so we can delete old workflow runs
 permissions:
-  contents: read    # for checkout & artifacts
-  actions: write    # to delete runs
+  contents: read
 
 env:
   AZURE_FUNCTIONAPP_PACKAGE_PATH: '.'
@@ -25,6 +28,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Setup Node.js ${{ env.NODE_VERSION }}
         uses: actions/setup-node@v3
@@ -35,7 +40,7 @@ jobs:
         shell: pwsh
         run: |
           pushd '${{ env.AZURE_FUNCTIONAPP_PACKAGE_PATH }}'
-          npm install
+          npm ci
           npm run build --if-present
           npm run test --if-present
           popd
@@ -73,36 +78,3 @@ jobs:
           app-name:   'newlinker-fn'
           slot-name:  'Production'
           package:    ${{ env.AZURE_FUNCTIONAPP_PACKAGE_PATH }}
-
-  cleanup:
-    needs: deploy
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-
-    steps:
-      - name: Delete all other runs of this workflow
-        shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO:         ${{ github.repository }}
-          CURRENT_RUN:  ${{ github.run_id }}
-          WORKFLOW_FILE: main_newlinker-fn.yml
-        run: |
-          echo "Listing runs for $WORKFLOW_FILE…"
-          runs=$(curl -sS \
-            -H "Authorization: Bearer $GITHUB_TOKEN" \
-            -H "Accept: application/vnd.github.v3+json" \
-            "https://api.github.com/repos/$REPO/actions/workflows/$WORKFLOW_FILE/runs?per_page=100" \
-            | jq -r '.workflow_runs[].id')
-
-          for run_id in $runs; do
-            if [[ "$run_id" != "$CURRENT_RUN" ]]; then
-              echo "Deleting run $run_id"
-              curl -sS -X DELETE \
-                -H "Authorization: Bearer $GITHUB_TOKEN" \
-                "https://api.github.com/repos/$REPO/actions/runs/$run_id"
-            fi
-          done
-          echo "Cleanup complete."

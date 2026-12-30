@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
-import { app, tasks } from "@microsoft/teams-js";
+import { app, tasks, authentication } from "@microsoft/teams-js";
 import axios from "axios";
+
+// Token SSO de Teams; el servidor saca la identidad de aquí, no de la petición.
+async function api() {
+  const token = await authentication.getAuthToken();
+  return axios.create({ headers: { Authorization: `Bearer ${token}` } });
+}
 
 export default function TicketsTab() {
   const [email, setEmail] = useState(null);
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [theme, setTheme] = useState("default");
   const [filterState, setFilterState] = useState("active");
 
@@ -24,17 +31,9 @@ export default function TicketsTab() {
   useEffect(() => {
     app.initialize().then(() => {
       app.getContext().then(async (context) => {
-        const upn = context.user.userPrincipalName;
-        const userEmail = upn.replace(/@.*$/, "@newlink-group.com");
-        setEmail(userEmail);
+        setEmail(context.user?.userPrincipalName || "");
         setTheme(context.app?.theme || "default");
-
-        const openOnly = filterState === "active";
-        const res = await axios.get(
-          `/api/tickets?email=${encodeURIComponent(userEmail)}&openOnly=${openOnly}`
-        );
-        setTickets(res.data || []);
-        setLoading(false);
+        await refreshTickets();
       });
 
       app.registerOnThemeChangeHandler((newTheme) => {
@@ -45,10 +44,17 @@ export default function TicketsTab() {
 
   async function refreshTickets() {
     setLoading(true);
-    const openOnly = filterState === "active";
-    const res = await axios.get(`/api/tickets?email=${encodeURIComponent(email)}&openOnly=${openOnly}`);
-    setTickets(res.data || []);
-    setLoading(false);
+    setError(null);
+    try {
+      const openOnly = filterState === "active";
+      const res = await (await api()).get(`/api/tickets?openOnly=${openOnly}`);
+      setTickets(res.data || []);
+    } catch (err) {
+      console.error("❌ Could not load tickets:", err);
+      setError("No se pudo cargar tus tickets. Cierra y vuelve a abrir la pestaña.");
+    } finally {
+      setLoading(false);
+    }
   }
 
 
@@ -88,12 +94,8 @@ export default function TicketsTab() {
           ? `/api/tickets/${ticketId}/close`
           : `/api/tickets/${ticketId}/comment`;
 
-        console.log("📦 Submitting to:", endpoint);
-        console.log("📨 Payload:", { email, comment });
-
         try {
-          await axios.post(endpoint, {
-            email,
+          await (await api()).post(endpoint, {
             comment: comment?.trim() || ""
           });
           alert(`✅ Ticket ${isClose ? "closed" : "updated"}.`);
@@ -109,6 +111,7 @@ export default function TicketsTab() {
   }
 
   if (loading) return <p>Loading...</p>;
+  if (error) return <p style={{ padding: "1rem", fontFamily: "Segoe UI" }}>{error}</p>;
 
   return (
     <div className={`tab-container ${theme}`} style={{ padding: "1rem", fontFamily: "Segoe UI" }}>
