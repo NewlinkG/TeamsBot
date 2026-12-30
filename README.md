@@ -197,11 +197,9 @@ flowchart TD
 
 4. **Packaging Teams App**  
    ```bash
-   npx create-react-app teams-tab
    cd teams-tab
-   npm install @microsoft/teams-js axios
-   npm run build
-   xcopy.exe .\build\* ..\tabs-portal\ /S 
+   npm ci
+   npm run build   # writes ../tabs-portal
    ```
 
 ---
@@ -259,7 +257,7 @@ flowchart TD
   - Handed off to `formatTicketUpdate.js` to build Adaptive Cards for proactive notifications.
 
 - **tabs-portal/**  
-  - React application built with Create React App.
+  - React application built with Vite.
   - Responsive design fully integrated into Teams.  
   - Hosted as static content in Azure Storage.
 
