@@ -190,7 +190,6 @@ async function callAzureOpenAIStream(input, detectedLanguage = "es", onDelta, op
       role: "system",
       content:
         `Use the following Notion references when answering. Format your replies to look pretty and understandable.` +
-        `You may use mediaUrl if present in metadata to insert media or files in the conversation when relevant.` +
         `Cite each source by its number in brackets and include link to the source:\n\n` +
         ctxText
     });

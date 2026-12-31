@@ -425,8 +425,6 @@ module.exports = async function (context, myTimer) {
           // embeddings
           const embText = blockText.trim() || (blk.url ? `Media: ${blk.url}` : null);
           if (embText) {
-            const blobSas = rawContainer.getBlockBlobClient(`${blk.type}-${pid}-${blk.id}-${filename}`);
-            const longUrl = await blobSas.generateSasUrl({ expiresOn: new Date(Date.now() + 3600e3 * 24 * 365), permissions: "r" });
             for (let offset=0; offset<embText.length; offset+=CHUNK) {
               const slice = embText.slice(offset, offset+CHUNK);
               const emb = await openai.embeddings.create({ model: OPENAI_EMBED_MODEL, input: slice });
@@ -438,7 +436,6 @@ module.exports = async function (context, myTimer) {
                   pageId: pid,
                   blockId: blk.id,
                   blockType: blk.type,
-                  mediaUrl: longUrl || '',
                   sourceTitle: extractTitle(pageMeta.properties),
                   sourceUrl: `https://www.notion.so/${pid.replace(/-/g,'')}`
                 }
