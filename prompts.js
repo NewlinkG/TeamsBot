@@ -1,6 +1,13 @@
 // Localized strings
 const i18n = {
   en: {
+    identityError: '⚠️ I couldn’t verify your Teams account. Please try again in a moment.',
+    claim: {
+      claimed:  '✋ Ticket #{number} is now assigned to you.',
+      already:  'Ticket #{number} was already assigned to you.',
+      taken:    'Ticket #{number} is already assigned to {owner}.',
+      notAgent: 'You can’t take ticket #{number}: only agents of its group can.'
+    },
     greeting:      'Hi!',
     confirmPrompt: 'Please confirm the ticket details:',
     confirm:       'Confirm',
@@ -35,6 +42,13 @@ const i18n = {
     askForTicketId:'Please give me the ticket number'
   },
   pt: {
+    identityError: '⚠️ Não consegui verificar sua conta do Teams. Tente novamente em instantes.',
+    claim: {
+      claimed:  '✋ O chamado #{number} agora está atribuído a você.',
+      already:  'O chamado #{number} já estava atribuído a você.',
+      taken:    'O chamado #{number} já está atribuído a {owner}.',
+      notAgent: 'Você não pode assumir o chamado #{number}: só agentes do grupo podem.'
+    },
     greeting:      'Olá!',
     confirmPrompt: 'Por favor confirme os detalhes do chamado:',
     confirm:       'Confirmar',
@@ -69,6 +83,13 @@ const i18n = {
     askForTicketId:'Numerao de ticket?'
   },
   es: {
+    identityError: '⚠️ No pude verificar tu cuenta de Teams. Intenta de nuevo en un momento.',
+    claim: {
+      claimed:  '✋ El ticket #{number} quedó asignado a ti.',
+      already:  'El ticket #{number} ya estaba asignado a ti.',
+      taken:    'El ticket #{number} ya está asignado a {owner}.',
+      notAgent: 'No puedes tomar el ticket #{number}: solo pueden los agentes de su grupo.'
+    },
     greeting:      'Hola!',
     confirmPrompt: 'Confirma los detalles del ticket:',
     confirm:       'Confirmar',

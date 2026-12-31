@@ -1,5 +1,6 @@
 const { listTickets, addCommentToTicket, closeTicket } = require('../ticketClient');
 const { authenticate, AuthError } = require('../teamsSso');
+const { resolveZammadEmail } = require('../identity');
 
 // API de la pestaña "Mis tickets". La identidad sale del token SSO de Teams;
 // Zammad aplica los permisos del usuario a través del header From.
@@ -25,7 +26,7 @@ module.exports = async function (context, req) {
   if (method === 'get' && !ticketId) {
     const openOnly = req.query.openOnly !== 'false';
     try {
-      const tickets = await listTickets(user.email, { openOnly });
+      const tickets = await listTickets(await resolveZammadEmail(user.upn), { openOnly });
       context.res = { status: 200, body: tickets };
     } catch (err) {
       context.log.error('Error listing tickets:', err.message);
@@ -37,16 +38,17 @@ module.exports = async function (context, req) {
   if (method === 'post' && /^\d+$/.test(ticketId || '') && (action === 'comment' || action === 'close')) {
     const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim().slice(0, 10000) : '';
     try {
+      const email = await resolveZammadEmail(user.upn);
       if (action === 'comment') {
         if (!comment) {
           context.res = { status: 400, body: 'Missing comment' };
           return;
         }
-        await addCommentToTicket(ticketId, comment, user.email, []);
+        await addCommentToTicket(ticketId, comment, email, []);
         context.res = { status: 200, body: 'Comment added' };
       } else {
-        if (comment) await addCommentToTicket(ticketId, comment, user.email, []);
-        await closeTicket(ticketId, user.email);
+        if (comment) await addCommentToTicket(ticketId, comment, email, []);
+        await closeTicket(ticketId, email);
         context.res = { status: 200, body: 'Ticket closed' };
       }
     } catch (err) {

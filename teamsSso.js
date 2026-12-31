@@ -1,6 +1,6 @@
 // teamsSso.js
 // Valida el token SSO que la pestaña de Teams obtiene con authentication.getAuthToken()
-// y devuelve la identidad del usuario. El email nunca se toma de la petición.
+// y devuelve la identidad del usuario. Nunca se toma de la petición.
 const jwt = require('jsonwebtoken');
 const jwksClient = require('jwks-rsa');
 
@@ -24,7 +24,7 @@ function getKey(header, cb) {
 class AuthError extends Error {}
 
 /**
- * @returns {Promise<{ upn: string, email: string, oid: string }>}
+ * @returns {Promise<{ upn: string, oid: string }>}
  * @throws {AuthError} si falta el token o no es válido.
  */
 async function authenticate(req) {
@@ -54,9 +54,7 @@ async function authenticate(req) {
   const upn = claims.preferred_username || claims.upn;
   if (!upn) throw new AuthError('El token no trae UPN');
 
-  // Misma conversión que hacía la pestaña: Zammad usa el dominio newlink-group.com.
-  const email = upn.replace(/@.*$/, '@newlink-group.com').toLowerCase();
-  return { upn, email, oid: claims.oid };
+  return { upn, oid: claims.oid };
 }
 
 module.exports = { authenticate, AuthError };

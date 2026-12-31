@@ -15,21 +15,31 @@ if (!HELP_DESK_URL || !HELP_DESK_TOKEN) {
   );
 }
 
-async function ensureCustomerExists(userEmail, firstName, lastName) {
-  const headers = {
-    Authorization: `Token token=${HELP_DESK_TOKEN}`,
-    'Content-Type': 'application/json'
-  };
+const BASE_URL = HELP_DESK_URL.replace(/\/+$/, '');
 
-  const searchUrl = `${HELP_DESK_URL.replace(/\/+$/, '')}/users/search?query=email:${encodeURIComponent(userEmail)}`;
-  try {
-    const res = await axios.get(searchUrl, { headers });
-    if (Array.isArray(res.data) && res.data.length > 0) {
-      return res.data[0]; // already exists
-    }
-  } catch (err) {
-    console.warn(`🔍 User lookup failed for ${userEmail}:`, err.message);
-  }
+// Con el token de administrador, sin From: buscar usuarios exige permisos que un cliente no tiene
+// (Zammad responde 403 si se busca en su nombre).
+const adminHeaders = {
+  Authorization: `Token token=${HELP_DESK_TOKEN}`,
+  'Content-Type': 'application/json'
+};
+
+/** Usuario de Zammad con exactamente ese email, o null. */
+async function findUserByEmail(email) {
+  const wanted = email.toLowerCase();
+  const res = await axios.get(`${BASE_URL}/users/search`, {
+    headers: adminHeaders,
+    params: { query: `email:"${wanted}"` }
+  });
+  // La búsqueda es por texto y puede traer parecidos: solo vale la coincidencia exacta.
+  return (Array.isArray(res.data) ? res.data : [])
+    .find(u => u.email?.toLowerCase() === wanted) || null;
+}
+
+async function ensureCustomerExists(userEmail, firstName, lastName) {
+  const headers = adminHeaders;
+  const existing = await findUserByEmail(userEmail);
+  if (existing) return existing;
 
   // Auto-create user
   const payload = {
@@ -92,21 +102,9 @@ async function listTickets(email, { openOnly = true } = {}) {
   };
 
   // Step 1: Lookup user ID by email
-  let customerId = null;
-  try {
-    const userUrl = `${HELP_DESK_URL.replace(/\/+$/, '')}/users/search?query=email:${encodeURIComponent(email)}`;
-    const userRes = await axios.get(userUrl, { headers });
-    if (Array.isArray(userRes.data) && userRes.data.length > 0) {
-      customerId = userRes.data[0].id;
-      console.log(`User data: ${userRes.data}`);
-    } else {
-      console.warn(`⚠️ No user found for email: ${email}`);
-      return [];
-    }
-  } catch (err) {
-    console.warn(`⚠️ Failed to fetch user ID for ${email}:`, err.message);
-    return [];
-  }
+  const user = await findUserByEmail(email);
+  if (!user) return [];
+  const customerId = user.id;
 
   // Step 2: Build query using customer_id
   const baseUrl = `${HELP_DESK_URL.replace(/\/+$/, '')}/tickets/search`;
@@ -127,7 +125,6 @@ async function listTickets(email, { openOnly = true } = {}) {
     hasMore = batch.length > 0;
     page++;
   }
-  console.log(`TICKETS: \n ${allTickets}`);
 
   // Step 4: Fetch owner names (optional)
   const ownerIds = [...new Set(allTickets.map(t => t.owner_id).filter(Boolean))];
@@ -136,7 +133,7 @@ async function listTickets(email, { openOnly = true } = {}) {
   for (const ownerId of ownerIds) {
     try {
       const userUrl = `${HELP_DESK_URL.replace(/\/+$/, '')}/users/${ownerId}`;
-      const userResp = await axios.get(userUrl, { headers });
+      const userResp = await axios.get(userUrl, { headers: adminHeaders });
       const u = userResp.data;
       if (u && u.firstname) {
         owners[ownerId] = {
@@ -174,7 +171,6 @@ async function getTicketById(ticketId, userEmail) {
         `${baseUrl}/tickets/${ticketId}?expand=true`,
         { headers }
     );
-    console.log(`Single Ticket data: ${JSON.stringify(ticketRes.data)}`);
     const payload = ticketRes.data;
     const ticket  = payload.ticket || payload;
 
@@ -183,7 +179,7 @@ async function getTicketById(ticketId, userEmail) {
         try {
             const ownerRes = await axios.get(
                 `${baseUrl}/users/${ticket.owner_id}`,
-                { headers }
+                { headers: adminHeaders }
             );
             const u = ownerRes.data;
             ticket.owner = {
@@ -192,7 +188,7 @@ async function getTicketById(ticketId, userEmail) {
                 email: u.email,
             };
         } catch (err) {
-            console.warn(`Could not fetch owner ${ticket.owner_id}:`, err);
+            console.warn(`Could not fetch owner ${ticket.owner_id}:`, err.message);
             ticket.owner = null;
         }
     }
@@ -284,7 +280,34 @@ const localizedBody = closeMessages[lang] || closeMessages['es'];
 
 
 
+const AGENT_ROLE_ID = 2;
+const UNASSIGNED_OWNER_ID = 1; // usuario "-" de Zammad
+
+/**
+ * Asigna el ticket al agente.
+ * @returns {Promise<{ result: 'claimed' | 'already' | 'taken' | 'notAgent', owner?: string }>}
+ */
+async function claimTicket(ticketId, userEmail) {
+  const agent = await findUserByEmail(userEmail);
+  if (!agent?.role_ids?.includes(AGENT_ROLE_ID)) return { result: 'notAgent' };
+
+  const headers = { ...adminHeaders, From: userEmail };
+  const { data: ticket } = await axios.get(`${BASE_URL}/tickets/${ticketId}`, { headers });
+  if (ticket.owner_id === agent.id) return { result: 'already' };
+  if (ticket.owner_id && ticket.owner_id !== UNASSIGNED_OWNER_ID) {
+    const { data: owner } = await axios.get(`${BASE_URL}/users/${ticket.owner_id}`, { headers: adminHeaders });
+    return { result: 'taken', owner: `${owner.firstname || ''} ${owner.lastname || ''}`.trim() };
+  }
+
+  const { data: updated } = await axios.put(`${BASE_URL}/tickets/${ticketId}`, { owner_id: agent.id }, { headers });
+  // Zammad ignora en silencio el cambio si el agente no puede asignarse tickets de ese grupo.
+  if (updated.owner_id !== agent.id) return { result: 'notAgent' };
+  return { result: 'claimed' };
+}
+
 module.exports = {
+  findUserByEmail,
+  claimTicket,
   createTicket,
   listTickets,
   getTicketById,
