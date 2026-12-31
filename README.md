@@ -77,7 +77,7 @@ TeamsBot-main/
 Create a `.env` file in the project root with:
 
 ```dotenv
-# Bot Framework
+# Bot (Microsoft 365 Agents SDK)
 MicrosoftAppId=
 MicrosoftAppPassword=
 PING_URL=
@@ -207,8 +207,7 @@ flowchart TD
 ## ⚙️ Module Versions
 ```json
 {
-  "botbuilder": "^4.23.2",
-  "botframework-connector": "^4.23.2",
+  "@microsoft/agents-hosting": "^1.10.2",
   "axios": "^1.6.2",
   "dotenv": "^16.3.1",
   "openai": "^4.96.2",

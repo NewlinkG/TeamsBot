@@ -1,13 +1,7 @@
 const crypto = require('crypto');
 const { formatTicketUpdate } = require('../formatTicketUpdate');
-const { BotFrameworkAdapter } = require('botbuilder');
-const { MicrosoftAppId, MicrosoftAppPassword } = process.env;
+const { continueConversation, messageUser } = require('../botAdapter');
 const { getAllUsers } = require('../teamsIdStore');
-
-const adapter = new BotFrameworkAdapter({
-  appId: MicrosoftAppId,
-  appPassword: MicrosoftAppPassword
-});
 
 /**
  * Azure Function entry point for Zammad webhook
@@ -77,7 +71,7 @@ module.exports = async function (context, req) {
       context.log(`ℹ️ Skipping agent ${email} — no Teams reference`);
       continue;
     }
-    await adapter.continueConversation(rec.reference, async (ctx) => {
+    await continueConversation(rec.reference, async (ctx) => {
       // Build header
       const header =
         ticketState === 'new'    ? '📥 New Ticket Created' :
@@ -118,7 +112,7 @@ module.exports = async function (context, req) {
         $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
         version: '1.4'
       };
-      await ctx.sendActivity({ attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', content: card }] });
+      await ctx.sendActivity({ type: 'message', attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', content: card }] });
       context.log(`📤 Notified agent ${email}`);
     }).catch(err => {
       context.log.warn(`⚠️ Failed to notify agent ${email}:`, err.message);
@@ -131,7 +125,7 @@ module.exports = async function (context, req) {
     if (!rec?.reference?.user?.id) {
       context.log(`⚠️ Skipping customer ${recipientEmail} — no Teams reference`);
     } else {
-      await adapter.createConversation(rec.reference, async (ctx) => {
+      await messageUser(rec.reference, async (ctx) => {
         const header =
           ticketState === 'new'    ? '📥 Your ticket was created' :
           ticketState === 'closed' ? '🚫 Your ticket was closed'  :
@@ -166,7 +160,7 @@ module.exports = async function (context, req) {
           $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
           version: '1.4'
         };
-        await ctx.sendActivity({ attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', content: custCard }] });
+        await ctx.sendActivity({ type: 'message', attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', content: custCard }] });
         context.log(`📣 Customer notified: ${recipientEmail}`);
       }).catch(err => {
         context.log.error(`❌ Failed to notify customer:`, err.message);

@@ -1,7 +1,7 @@
 // identity.js
 // Resuelve qué usuario de Zammad es la persona que habla con el bot o usa la pestaña.
 // El email sale de Teams o del token SSO; nunca se arma a partir del nombre visible.
-const { TeamsInfo } = require('botbuilder');
+const { getMember } = require('./botAdapter');
 const { findUserByEmail } = require('./ticketClient');
 
 const TTL_MS = 30 * 60 * 1000;
@@ -53,9 +53,9 @@ async function getTeamsIdentity(context) {
   if (!member || member.expires <= Date.now()) {
     let details;
     try {
-      details = await TeamsInfo.getMember(context, from.id);
+      details = await getMember(context, from.id);
     } catch (err) {
-      throw new IdentityError(`TeamsInfo.getMember: ${err.message}`);
+      throw new IdentityError(`getMember: ${err.message}`);
     }
     member = {
       value: {
