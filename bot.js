@@ -205,7 +205,7 @@ class TeamsBot extends ActivityHandler {
       const conversationLog = draft.history.map(m => `[${m.role}] ${m.content}`).join('\n');
       const systemPrompt = getSystemPrompt(userName, userEmail);
       const userPrompt = { role: 'user', content: `Historial:\n${conversationLog}` };
-      const raw = await callAzureOpenAI([systemPrompt, userPrompt], lang, { withRetrieval: true, topK: 5 });
+      const raw = await callAzureOpenAI([systemPrompt, userPrompt], lang, { withRetrieval: true, topK: 12 });
       let obj;
       try { obj = JSON.parse(raw.trim()); } catch { return await context.sendActivity(L.parseError); }
       if (!obj.done) {
@@ -255,7 +255,7 @@ class TeamsBot extends ActivityHandler {
     } catch {
       await context.sendActivity({ type: 'typing' });
       let reply = '';
-      await callAzureOpenAIStream(text, lang, chunk => reply += chunk, { withRetrieval: true, topK: 5 });
+      await callAzureOpenAIStream(text, lang, chunk => reply += chunk, { withRetrieval: true, topK: 12 });
       return await context.sendActivity(reply);
     }
 
@@ -270,7 +270,7 @@ class TeamsBot extends ActivityHandler {
         let firstQ = '';
         const firstPrompt = firstPromptTemplates[lang]?.replace('{summary}', info.summary)
           || firstPromptTemplates.es.replace('{summary}', info.summary);
-        await callAzureOpenAIStream(firstPrompt, lang, chunk => firstQ += chunk, { withRetrieval: true, topK: 5 });
+        await callAzureOpenAIStream(firstPrompt, lang, chunk => firstQ += chunk, { withRetrieval: true, topK: 12 });
         draft.history.push({ role: 'assistant', content: firstQ });
         await this.draftAccessor.set(context, draft);
         return await context.sendActivity(firstQ);
@@ -309,7 +309,7 @@ class TeamsBot extends ActivityHandler {
       default:
         await context.sendActivity({ type: 'typing' });
         let reply2 = '';
-        await callAzureOpenAIStream(text, lang, chunk => reply2 += chunk, { withRetrieval: true, topK: 5 });
+        await callAzureOpenAIStream(text, lang, chunk => reply2 += chunk, { withRetrieval: true, topK: 12 });
         return await context.sendActivity(reply2);
     }
   }
