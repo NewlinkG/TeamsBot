@@ -1,7 +1,7 @@
-const { ActivityHandler, CardFactory, TurnContext, TeamsInfo } = require('botbuilder');
+const { ActivityHandler, CardFactory } = require('@microsoft/agents-hosting');
 const { callAzureOpenAI, callAzureOpenAIStream, classifySupportRequest } = require('./openaiClient');
 const { createTicket, listTickets, addCommentToTicket, uploadAttachment, closeTicket, getTicketById, claimTicket } = require('./ticketClient');
-const { MicrosoftAppCredentials } = require('botframework-connector');
+const { getBotToken, getMember, conversationReference } = require('./botAdapter');
 const { getReference, saveFullReference } = require('./teamsIdStore');
 const { getTeamsIdentity, resolveZammadEmail, IdentityError } = require('./identity');
 const axios = require('axios');
@@ -30,12 +30,12 @@ class TeamsBot extends ActivityHandler {
         // ─── Resolve true UPN, email & displayName from Graph ─────────────
         let upn, email, userName;
         try {
-          const details = await TeamsInfo.getMember(context, member.id);
+          const details = await getMember(context, member.id);
           upn      = details.userPrincipalName;
           email    = details.email || details.mail;
           userName = details.name   || details.displayName;
         } catch (err) {
-          console.warn('⚠️ TeamsInfo.getMember failed:', err.message);
+          console.warn('⚠️ getMember failed:', err.message);
         }
         // Skip if absolutely nothing useful returned
         if (!upn && !email) {
@@ -43,7 +43,7 @@ class TeamsBot extends ActivityHandler {
           continue;
         }
         // Build and enrich the conversation reference
-        const fullRef = TurnContext.getConversationReference(context.activity);
+        const fullRef = conversationReference(context.activity);
         fullRef.user.name = userName;   // store the real display name
         // Persist under **email** key (so you can look up by customer email)
         if (activity.conversation?.conversationType === 'personal') {
@@ -79,7 +79,7 @@ class TeamsBot extends ActivityHandler {
       const { email, upn } = await getTeamsIdentity(context);
       const saved = await getReference(email);
       if (saved?.user?.id !== context.activity.from.id) {
-        await saveFullReference(email, upn, TurnContext.getConversationReference(context.activity));
+        await saveFullReference(email, upn, conversationReference(context.activity));
       }
     } catch (err) {
       console.warn('⚠️ No se guardó la conversación:', err.message); // las consultas siguen funcionando
@@ -216,7 +216,7 @@ class TeamsBot extends ActivityHandler {
       draft = { state: 'idle', history: [] };
       await this.draftAccessor.set(context, draft);
       const confirmCard = getConfirmTicketCard(obj.title, obj.summary, lang, L);
-      return await context.sendActivity({ attachments: [CardFactory.adaptiveCard(confirmCard)] });
+      return await context.sendActivity({ type: 'message', attachments: [CardFactory.adaptiveCard(confirmCard)] });
     }
 
     if (draft.state === 'editing') {
@@ -230,8 +230,7 @@ class TeamsBot extends ActivityHandler {
         await context.sendActivity(L.noAttachments);
         return;
       }
-      const creds = new MicrosoftAppCredentials(process.env.MicrosoftAppId, process.env.MicrosoftAppPassword);
-      const token = await creds.getToken();
+      const token = await getBotToken();
       const { attachmentTokens, commentNote } = await this.processAttachments(context, token, userEmail, lang);
       comment = `${comment}\n\n${commentNote}`.trim();
       if (!comment && attachmentTokens.length === 0) {
@@ -279,7 +278,7 @@ class TeamsBot extends ActivityHandler {
           const { email } = await getTeamsIdentity(context);
           const ticket = await getTicketById(info.ticketId, email);
           const singleCard = getSingleTicketCard(ticket, L, lang, helpdeskWebUrl);
-          return await context.sendActivity({ attachments: [CardFactory.adaptiveCard(singleCard)] });
+          return await context.sendActivity({ type: 'message', attachments: [CardFactory.adaptiveCard(singleCard)] });
         }
         return await context.sendActivity(L.askForTicketId);   // e.g. “Por favor dime el número de ticket”
       case 'listTks':
@@ -291,8 +290,7 @@ class TeamsBot extends ActivityHandler {
       case 'editTk':
         if (info.ticketId) {
           const { email: userEmail } = await getTeamsIdentity(context);
-          const creds2 = new MicrosoftAppCredentials(process.env.MicrosoftAppId, process.env.MicrosoftAppPassword);
-          const token2 = await creds2.getToken();
+          const token2 = await getBotToken();
           const { attachmentTokens, commentNote } = await this.processAttachments(context, token2, userEmail, lang);
           let comment2 = value?.comment?.trim() || '';
           comment2 = `${comment2}\n\n${commentNote}`.trim();
