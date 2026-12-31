@@ -16,7 +16,7 @@ permissions:
 
 env:
   AZURE_FUNCTIONAPP_PACKAGE_PATH: '.'
-  NODE_VERSION: '22.x'
+  NODE_VERSION: '24.x'
 
 jobs:
   build:
