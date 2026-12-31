@@ -16,6 +16,10 @@ function detectLanguageFromLocale(locale) {
   return 'es';
 }
 
+const HISTORY_MESSAGES = 8;
+const HISTORY_CHARS = 1500;
+const HISTORY_TTL_MS = 30 * 60 * 1000;
+
 class TeamsBot extends ActivityHandler {
   constructor(conversationState) {
     super();
@@ -59,6 +63,7 @@ class TeamsBot extends ActivityHandler {
     });
     this.conversationState = conversationState;
     this.draftAccessor    = conversationState.createProperty('ticketDraft');
+    this.historyAccessor  = conversationState.createProperty('chatHistory');
     this.onMessage(async (context, next) => {
       try {
         return await this.handleMessage(context, next);
@@ -84,6 +89,27 @@ class TeamsBot extends ActivityHandler {
     } catch (err) {
       console.warn('⚠️ No se guardó la conversación:', err.message); // las consultas siguen funcionando
     }
+  }
+
+  // Últimos mensajes del chat. Solo en chats personales (en un grupo mezclaría a varias personas),
+  // solo en memoria y hasta 30 minutos sin actividad.
+  async getHistory(context) {
+    if (context.activity.conversation?.conversationType !== 'personal') return [];
+    const saved = await this.historyAccessor.get(context);
+    return saved && Date.now() - saved.at < HISTORY_TTL_MS ? saved.messages : [];
+  }
+
+  async answer(context, text, lang, history) {
+    await context.sendActivity({ type: 'typing' });
+    let reply = '';
+    await callAzureOpenAIStream(text, lang, chunk => reply += chunk, { withRetrieval: true, topK: 12, history });
+    if (context.activity.conversation?.conversationType === 'personal') {
+      const messages = [...history, { role: 'user', content: text }, { role: 'assistant', content: reply }]
+        .map(m => ({ role: m.role, content: m.content.slice(0, HISTORY_CHARS) }))
+        .slice(-HISTORY_MESSAGES);
+      await this.historyAccessor.set(context, { at: Date.now(), messages });
+    }
+    return await context.sendActivity(reply);
   }
 
   async processAttachments(context, token, userEmail, lang) {
@@ -243,19 +269,17 @@ class TeamsBot extends ActivityHandler {
 
     // 3) INTENT CLASSIFICATION
     let info;
+    const history = await this.getHistory(context);
     try {
       info = (value && value.action === 'listTksPage')
         ? { intent: 'listTksPage', lang: value?.lang } // 👈 agregá esto
-        : await classifySupportRequest(text, lang);
+        : await classifySupportRequest(text, lang, history);
       if (info.lang) {
         lang = info.lang;
         L = i18n[lang];
       }
     } catch {
-      await context.sendActivity({ type: 'typing' });
-      let reply = '';
-      await callAzureOpenAIStream(text, lang, chunk => reply += chunk, { withRetrieval: true, topK: 12 });
-      return await context.sendActivity(reply);
+      return await this.answer(context, text, lang, history);
     }
 
     // 4) KICK-OFF SUPPORT FLOW
@@ -305,10 +329,7 @@ class TeamsBot extends ActivityHandler {
         }
         return await context.sendActivity(L.askForTicketId);
       default:
-        await context.sendActivity({ type: 'typing' });
-        let reply2 = '';
-        await callAzureOpenAIStream(text, lang, chunk => reply2 += chunk, { withRetrieval: true, topK: 12 });
-        return await context.sendActivity(reply2);
+        return await this.answer(context, text, lang, history);
     }
   }
 
