@@ -3,6 +3,7 @@ const { callAzureOpenAI, callAzureOpenAIStream, classifySupportRequest } = requi
 const { createTicket, listTickets, addCommentToTicket, uploadAttachment, closeTicket, getTicketById, claimTicket } = require('./ticketClient');
 const { getBotToken, getMember, conversationReference } = require('./botAdapter');
 const { getReference, saveFullReference } = require('./teamsIdStore');
+const { loadHistory, saveHistory } = require('./chatHistoryStore');
 const { getTeamsIdentity, resolveZammadEmail, IdentityError } = require('./identity');
 const axios = require('axios');
 const { i18n, firstPromptTemplates, newChatGreetings, getSystemPrompt } = require('./prompts');
@@ -15,10 +16,6 @@ function detectLanguageFromLocale(locale) {
   if (locale.startsWith('pt')) return 'pt';
   return 'es';
 }
-
-const HISTORY_MESSAGES = 8;
-const HISTORY_CHARS = 1500;
-const HISTORY_TTL_MS = 30 * 60 * 1000;
 
 class TeamsBot extends ActivityHandler {
   constructor(conversationState) {
@@ -63,7 +60,6 @@ class TeamsBot extends ActivityHandler {
     });
     this.conversationState = conversationState;
     this.draftAccessor    = conversationState.createProperty('ticketDraft');
-    this.historyAccessor  = conversationState.createProperty('chatHistory');
     this.onMessage(async (context, next) => {
       try {
         return await this.handleMessage(context, next);
@@ -91,25 +87,22 @@ class TeamsBot extends ActivityHandler {
     }
   }
 
-  // Últimos mensajes del chat. Solo en chats personales (en un grupo mezclaría a varias personas),
-  // solo en memoria y hasta 30 minutos sin actividad.
+  // Últimos mensajes del chat. Solo en chats personales: en un grupo mezclaría a varias personas.
   async getHistory(context) {
-    if (context.activity.conversation?.conversationType !== 'personal') return [];
-    const saved = await this.historyAccessor.get(context);
-    return saved && Date.now() - saved.at < HISTORY_TTL_MS ? saved.messages : [];
+    const { conversation } = context.activity;
+    return conversation?.conversationType === 'personal' ? loadHistory(conversation.id) : [];
   }
 
   async answer(context, text, lang, history) {
     await context.sendActivity({ type: 'typing' });
     let reply = '';
     await callAzureOpenAIStream(text, lang, chunk => reply += chunk, { withRetrieval: true, topK: 12, history });
-    if (context.activity.conversation?.conversationType === 'personal') {
-      const messages = [...history, { role: 'user', content: text }, { role: 'assistant', content: reply }]
-        .map(m => ({ role: m.role, content: m.content.slice(0, HISTORY_CHARS) }))
-        .slice(-HISTORY_MESSAGES);
-      await this.historyAccessor.set(context, { at: Date.now(), messages });
+    const sent = await context.sendActivity(reply);
+    const { conversation } = context.activity;
+    if (conversation?.conversationType === 'personal') {
+      await saveHistory(conversation.id, [...history, { role: 'user', content: text }, { role: 'assistant', content: reply }]);
     }
-    return await context.sendActivity(reply);
+    return sent;
   }
 
   async processAttachments(context, token, userEmail, lang) {
