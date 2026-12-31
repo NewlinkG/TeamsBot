@@ -1,8 +1,9 @@
 const { ActivityHandler, CardFactory, TurnContext, TeamsInfo } = require('botbuilder');
 const { callAzureOpenAI, callAzureOpenAIStream, classifySupportRequest } = require('./openaiClient');
-const { createTicket, listTickets, addCommentToTicket, uploadAttachment, closeTicket, getTicketById } = require('./ticketClient');
+const { createTicket, listTickets, addCommentToTicket, uploadAttachment, closeTicket, getTicketById, claimTicket } = require('./ticketClient');
 const { MicrosoftAppCredentials } = require('botframework-connector');
 const { getReference, saveFullReference } = require('./teamsIdStore');
+const { getTeamsIdentity, resolveZammadEmail, IdentityError } = require('./identity');
 const axios = require('axios');
 const { i18n, firstPromptTemplates, newChatGreetings, getSystemPrompt } = require('./prompts');
 const { getTicketListCardBody, getConfirmTicketCard, getCancelTicketCard, getFinalTicketCard, getSingleTicketCard } = require('./cardTemplates');
@@ -45,9 +46,9 @@ class TeamsBot extends ActivityHandler {
         const fullRef = TurnContext.getConversationReference(context.activity);
         fullRef.user.name = userName;   // store the real display name
         // Persist under **email** key (so you can look up by customer email)
-        if (email) {
+        if (activity.conversation?.conversationType === 'personal') {
           await saveFullReference(
-            email, // key: the user’s SMTP address
+            await resolveZammadEmail(email, upn), // key: email in Zammad, used by the webhook
             upn,   // saved value: still the AAD UPN
             fullRef
           );
@@ -58,7 +59,31 @@ class TeamsBot extends ActivityHandler {
     });
     this.conversationState = conversationState;
     this.draftAccessor    = conversationState.createProperty('ticketDraft');
-    this.onMessage(this.handleMessage.bind(this));
+    this.onMessage(async (context, next) => {
+      try {
+        return await this.handleMessage(context, next);
+      } catch (err) {
+        if (!(err instanceof IdentityError)) throw err;
+        console.warn('⚠️ Usuario sin identificar:', err.message);
+        const lang = context.activity.value?.lang || detectLanguageFromLocale(context.activity.locale || 'es-LA');
+        await context.sendActivity((i18n[lang] || i18n.es).identityError);
+      }
+    });
+  }
+
+  // Guarda a dónde escribirle a esta persona cuando Zammad avise de un cambio. Solo chats
+  // personales: desde un grupo, los avisos de sus tickets le llegarían a todo el grupo.
+  async rememberConversation(context) {
+    if (context.activity.conversation?.conversationType !== 'personal') return;
+    try {
+      const { email, upn } = await getTeamsIdentity(context);
+      const saved = await getReference(email);
+      if (saved?.user?.id !== context.activity.from.id) {
+        await saveFullReference(email, upn, TurnContext.getConversationReference(context.activity));
+      }
+    } catch (err) {
+      console.warn('⚠️ No se guardó la conversación:', err.message); // las consultas siguen funcionando
+    }
   }
 
   async processAttachments(context, token, userEmail, lang) {
@@ -118,25 +143,7 @@ class TeamsBot extends ActivityHandler {
     const fallbackLang = detectLanguageFromLocale(locale);
     let lang = context.activity.value?.lang || fallbackLang;
     let L = i18n[lang];
-    const userId = context.activity.from.id;
-    let upn = context.activity.from.userPrincipalName;
-    if (!upn) {
-      upn = context.activity.from.email
-        || `${context.activity.from.name.replace(/\s+/g, '.').toLowerCase()}@newlinkcorp.com`;
-    }
-    const fallbackEmail = context.activity.from.email
-      || `${context.activity.from.name.replace(/\s+/g, '.').toLowerCase()}@newlink-group.com`;
-    const zammadEmail = upn
-      ? upn.replace(/@newlinkcorp\.com$/i, '@newlink-group.com')
-      : fallbackEmail;
-
-    if (zammadEmail && userId) {
-      const existingRef = await getReference(zammadEmail);
-      if (!existingRef) {
-        const fullRef = TurnContext.getConversationReference(context.activity);
-        await saveFullReference(zammadEmail, upn, fullRef);
-      }
-    }
+    await this.rememberConversation(context);
 
     let draft = await this.draftAccessor.get(context, { state: 'idle', history: [] });
     const value = context.activity.value;
@@ -144,9 +151,7 @@ class TeamsBot extends ActivityHandler {
     // 1) CONFIRM / CANCEL flows
     if (value && value.action === 'confirmTicket') {
       const { title, summary } = value;
-      const userName  = context.activity.from.name;
-      const userEmail = context.activity.from.email
-        || `${userName.replace(/\s+/g,'.').toLowerCase()}@newlink-group.com`;
+      const { email: userEmail, name: userName } = await getTeamsIdentity(context);
       const ticket = await createTicket({ title, description: summary, userName, userEmail });
       const successLine =
         `✅ [${L.ticketLabel} #${ticket.id}]` +
@@ -179,20 +184,24 @@ class TeamsBot extends ActivityHandler {
 
     if (value && value.action === 'closeTicket') {
       const ticketId = value.ticketId;
-      const userName = context.activity.from.name;
-      const userEmail = context.activity.from.email
-        || `${userName.replace(/\s+/g, '.').toLowerCase()}@newlink-group.com`;
+      const { email: userEmail } = await getTeamsIdentity(context);
       await closeTicket(ticketId, userEmail, lang);
       const message = L.ticketClosed.replace('{number}', value.ticketId);
       return await context.sendActivity(message);
     }
 
+    if (value && value.action === 'claimTicket') {
+      const { email } = await getTeamsIdentity(context);
+      const { result, owner } = await claimTicket(value.ticketId, email);
+      return await context.sendActivity(
+        L.claim[result].replace('{number}', value.ticketId).replace('{owner}', owner || '')
+      );
+    }
+
     // 2) IN-FLIGHT DRAFT (JSON loop)
     if (draft.state === 'awaiting') {
       draft.history.push({ role: 'user', content: text });
-      const userName  = context.activity.from.name;
-      const userEmail = context.activity.from.email
-        || `${userName.replace(/\s+/g,'.').toLowerCase()}@newlink-group.com`;
+      const { email: userEmail, name: userName } = await getTeamsIdentity(context);
       const conversationLog = draft.history.map(m => `[${m.role}] ${m.content}`).join('\n');
       const systemPrompt = getSystemPrompt(userName, userEmail);
       const userPrompt = { role: 'user', content: `Historial:\n${conversationLog}` };
@@ -213,9 +222,7 @@ class TeamsBot extends ActivityHandler {
     if (draft.state === 'editing') {
       let lang = draft.lang || fallbackLang;
       let L    = i18n[lang];
-      const userName  = context.activity.from.name;
-      const userEmail = context.activity.from.email
-        || `${userName.replace(/\s+/g,'.').toLowerCase()}@newlink-group.com`;
+      const { email: userEmail } = await getTeamsIdentity(context);
       let comment = text.trim();
       const ticketId = draft.ticketId;
       const teamsFiles = context.activity.attachments || [];
@@ -254,9 +261,6 @@ class TeamsBot extends ActivityHandler {
 
     // 4) KICK-OFF SUPPORT FLOW
 
-    const userName  = context.activity.from.name;
-    const userEmail = context.activity.from.email
-      || `${userName.replace(/\s+/g,'.').toLowerCase()}@newlink-group.com`;
     switch (info.intent) {
       case 'createTk':
         draft = { state: 'awaiting', history: [] };
@@ -272,7 +276,8 @@ class TeamsBot extends ActivityHandler {
         return await context.sendActivity(firstQ);
       case 'singleTk':
         if (info.ticketId) {
-          const ticket = await getTicketById(info.ticketId, userEmail);
+          const { email } = await getTeamsIdentity(context);
+          const ticket = await getTicketById(info.ticketId, email);
           const singleCard = getSingleTicketCard(ticket, L, lang, helpdeskWebUrl);
           return await context.sendActivity({ attachments: [CardFactory.adaptiveCard(singleCard)] });
         }
@@ -285,10 +290,11 @@ class TeamsBot extends ActivityHandler {
         return await this.renderTicketListCard(context, page, showClosed, lang);
       case 'editTk':
         if (info.ticketId) {
+          const { email: userEmail } = await getTeamsIdentity(context);
           const creds2 = new MicrosoftAppCredentials(process.env.MicrosoftAppId, process.env.MicrosoftAppPassword);
           const token2 = await creds2.getToken();
           const { attachmentTokens, commentNote } = await this.processAttachments(context, token2, userEmail, lang);
-          let comment2 = value.comment?.trim() || '';
+          let comment2 = value?.comment?.trim() || '';
           comment2 = `${comment2}\n\n${commentNote}`.trim();
           if (!comment2 && attachmentTokens.length === 0) {
             return await context.sendActivity(L.writeComment);
@@ -310,9 +316,7 @@ class TeamsBot extends ActivityHandler {
 
   async renderTicketListCard(context, page = 0, showClosed = false, lang) {
     let L = i18n[lang];
-    const userName = context.activity.from.name;
-    const userEmail = context.activity.from.email
-      || `${userName.replace(/\s+/g, '.').toLowerCase()}@newlink-group.com`;
+    const { email: userEmail } = await getTeamsIdentity(context);
     const pageSize = 5;
     const tickets = await listTickets(userEmail, { openOnly: !showClosed });
     if (!tickets || tickets.length === 0) {
