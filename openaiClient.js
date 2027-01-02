@@ -233,6 +233,25 @@ async function callAzureOpenAIStream(input, detectedLanguage = "es", onDelta, op
   let messages = buildMessages(input, detectedLanguage, false);
   const history = options.history || [];
   if (history.length) messages.splice(-1, 0, ...history);
+  if (options.past) {
+    messages.splice(-1, 0, {
+      role: "system",
+      content:
+        "The Notion references are documents, not things you told this user. Only the conversation and the dated earlier exchanges show what was " +
+        "said before. If the user asks what you told them about something that is not there, start by saying you do not find it in your " +
+        "conversation history, then answer from the references. Do not mention this when they are not asking about a past conversation."
+    });
+  }
+  const past = options.past || [];
+  if (past.length) {
+    messages.unshift({
+      role: "system",
+      content:
+        "Earlier exchanges with this same person that may relate to the question. Use them only to understand what they refer to " +
+        "or when they ask about a previous conversation (say when it was). They may be outdated: for facts, the Notion references prevail.\n\n" +
+        past.map(x => `[${new Date(x.at).toISOString().slice(0, 10)}]\nUser: ${x.q}\nOrbIT: ${x.a}`).join("\n\n")
+    });
+  }
 
   // If retrieval was requested, prepend context
   if (options.withRetrieval && typeof input === 'string') {
@@ -270,23 +289,16 @@ async function classifySupportRequest(userInput, detectedLanguage = "es", histor
       "ticketId it refers to; \"lang\" is the language of the last text.";
   }
 
-  // LOG 1: Ver el mensaje final enviado a OpenAI
-  console.log('🧠 Prompt para clasificación:\n', JSON.stringify(messages, null, 2));
-								 
+  // No registrar mensajes ni respuestas: son conversaciones privadas y los logs duran 90 días.
   const res = await callAzureOpenAI(messages, detectedLanguage);
 
-  // LOG 2: Ver la respuesta bruta del modelo
-  console.log('📨 Respuesta bruta de OpenAI:\n', res);
   const match = res.match(/\{[\s\S]*?\}/);
-  if (!match) throw new Error("No se encontró un JSON válido en la respuesta del clasificador:\n" + res);
+  if (!match) throw new Error("No se encontró un JSON válido en la respuesta del clasificador");
 
   try {
-    const parsed = JSON.parse(match[0]);
-    // LOG 3: Ver el JSON parseado
-    console.log('✅ Intento parseado:\n', parsed);
-    return parsed;
+    return JSON.parse(match[0]);
   } catch (err) {
-    console.error(`❌ Error al parsear JSON:\n${match[0]}\nRespuesta completa:\n${res}`);
+    console.error("❌ El clasificador devolvió un JSON inválido");
     throw err;
   }
 }

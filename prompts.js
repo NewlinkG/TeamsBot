@@ -2,6 +2,7 @@
 const i18n = {
   en: {
     identityError: '⚠️ I couldn’t verify your Teams account. Please try again in a moment.',
+    historyDeleted: '🧹 Done: I deleted our conversation history. Your tickets are not affected.',
     claim: {
       claimed:  '✋ Ticket #{number} is now assigned to you.',
       already:  'Ticket #{number} was already assigned to you.',
@@ -43,6 +44,7 @@ const i18n = {
   },
   pt: {
     identityError: '⚠️ Não consegui verificar sua conta do Teams. Tente novamente em instantes.',
+    historyDeleted: '🧹 Pronto: apaguei o histórico da nossa conversa. Seus tickets não foram afetados.',
     claim: {
       claimed:  '✋ O chamado #{number} agora está atribuído a você.',
       already:  'O chamado #{number} já estava atribuído a você.',
@@ -84,6 +86,7 @@ const i18n = {
   },
   es: {
     identityError: '⚠️ No pude verificar tu cuenta de Teams. Intenta de nuevo en un momento.',
+    historyDeleted: '🧹 Listo: borré el historial de nuestra conversación. Tus tickets no cambian.',
     claim: {
       claimed:  '✋ El ticket #{number} quedó asignado a ti.',
       already:  'El ticket #{number} ya estaba asignado a ti.',

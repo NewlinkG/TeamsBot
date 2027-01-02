@@ -1,4 +1,4 @@
-// Borra cada hora las conversaciones con más de 24 horas sin actividad.
+// Borra cada día las conversaciones con más de 6 meses sin actividad.
 const { purgeExpired } = require('../chatHistoryStore');
 
 module.exports = async function (context) {
