@@ -3,7 +3,7 @@ const { callAzureOpenAI, callAzureOpenAIStream, classifySupportRequest } = requi
 const { createTicket, listTickets, addCommentToTicket, uploadAttachment, closeTicket, getTicketById, claimTicket } = require('./ticketClient');
 const { getBotToken, getMember, conversationReference } = require('./botAdapter');
 const { getReference, saveFullReference } = require('./teamsIdStore');
-const { loadHistory, saveHistory } = require('./chatHistoryStore');
+const { loadHistory, saveExchange, deleteHistory } = require('./chatHistoryStore');
 const { getTeamsIdentity, resolveZammadEmail, IdentityError } = require('./identity');
 const axios = require('axios');
 const { i18n, firstPromptTemplates, newChatGreetings, getSystemPrompt } = require('./prompts');
@@ -16,6 +16,13 @@ function detectLanguageFromLocale(locale) {
   if (locale.startsWith('pt')) return 'pt';
   return 'es';
 }
+
+// "Borra mi historial": se reconoce sin el modelo, para que funcione siempre.
+const FORGET = [
+  { lang: 'es', pattern: /^(por favor,? )?(borra|borrar|elimina|eliminar|olvida)( todo)? (mi|el|nuestro) (historial|conversaci[oó]n)( por favor)?[.!]*$/i },
+  { lang: 'en', pattern: /^(please,? )?(delete|erase|clear|forget) (all )?(my|our|the) (chat )?(history|conversation)( please)?[.!]*$/i },
+  { lang: 'pt', pattern: /^(por favor,? )?(apague|apaga|apagar|exclua|excluir|esque[cç]a)( todo)? (o )?(meu|nosso|o) (hist[oó]rico)( por favor)?[.!]*$/i }
+];
 
 class TeamsBot extends ActivityHandler {
   constructor(conversationState) {
@@ -87,21 +94,23 @@ class TeamsBot extends ActivityHandler {
     }
   }
 
-  // Últimos mensajes del chat. Solo en chats personales: en un grupo mezclaría a varias personas.
+  // Memoria del chat. Solo en chats personales: en un grupo mezclaría a varias personas.
   async getHistory(context) {
     const { conversation } = context.activity;
-    return conversation?.conversationType === 'personal' ? loadHistory(conversation.id) : [];
+    return conversation?.conversationType === 'personal'
+      ? loadHistory(conversation.id)
+      : { recent: [], findPast: async () => [] };
   }
 
   async answer(context, text, lang, history) {
     await context.sendActivity({ type: 'typing' });
     let reply = '';
-    await callAzureOpenAIStream(text, lang, chunk => reply += chunk, { withRetrieval: true, topK: 12, history });
+    await callAzureOpenAIStream(text, lang, chunk => reply += chunk, {
+      withRetrieval: true, topK: 12, history: history.recent, past: await history.findPast(text)
+    });
     const sent = await context.sendActivity(reply);
     const { conversation } = context.activity;
-    if (conversation?.conversationType === 'personal') {
-      await saveHistory(conversation.id, [...history, { role: 'user', content: text }, { role: 'assistant', content: reply }]);
-    }
+    if (conversation?.conversationType === 'personal') await saveExchange(conversation.id, text, reply);
     return sent;
   }
 
@@ -166,6 +175,13 @@ class TeamsBot extends ActivityHandler {
 
     let draft = await this.draftAccessor.get(context, { state: 'idle', history: [] });
     const value = context.activity.value;
+
+    const forget = !value && FORGET.find(f => f.pattern.test(text));
+    if (forget && context.activity.conversation?.conversationType === 'personal') {
+      await deleteHistory(context.activity.conversation.id);
+      await this.draftAccessor.set(context, { state: 'idle', history: [] });
+      return await context.sendActivity(i18n[forget.lang].historyDeleted);
+    }
 
     // 1) CONFIRM / CANCEL flows
     if (value && value.action === 'confirmTicket') {
@@ -266,7 +282,7 @@ class TeamsBot extends ActivityHandler {
     try {
       info = (value && value.action === 'listTksPage')
         ? { intent: 'listTksPage', lang: value?.lang } // 👈 agregá esto
-        : await classifySupportRequest(text, lang, history);
+        : await classifySupportRequest(text, lang, history.recent);
       if (info.lang) {
         lang = info.lang;
         L = i18n[lang];

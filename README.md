@@ -29,8 +29,8 @@ TeamsBot-main/
 │   ├── function.json                  # Timer trigger for Notion ingestion (hourly)
 │   └── index.js                       # Indexes Notion content into Pinecone
 ├── purge-history/
-│   ├── function.json                  # Timer trigger (hourly)
-│   └── index.js                       # Deletes chat memory after 24 h without activity
+│   ├── function.json                  # Timer trigger (daily)
+│   └── index.js                       # Deletes chat memory after 6 months without activity
 ├── warmup-ping/
 │   ├── function.json                  # Timer trigger to warm up functions (every 5 min)
 │   └── index.js                       # Executes no-op to reduce cold starts

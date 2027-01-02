@@ -18,6 +18,11 @@ const embeddingClient = new AzureOpenAI({
   deployment: process.env.AZURE_EMBEDDING_DEPLOYMENT_ID
 });
 
+async function embed(input) {
+  const res = await embeddingClient.embeddings.create({ model: process.env.AZURE_EMBEDDING_DEPLOYMENT_ID, input });
+  return res.data.map(e => e.embedding);
+}
+
 // ———————— Contexto de cada página ————————
 // La ingesta guarda cada bloque de Notion por separado: "Contraseña: …" queda sin decir de qué es, y
 // el título de una sección, sin su contenido. Las guías cortas se entregan enteras; de los documentos
@@ -80,12 +85,9 @@ async function pageText(pageId, matches) {
  */
 async function retrieveContext(questions, topK = 12) {
   const inputs = [...new Set([].concat(questions).filter(Boolean))];
-  const embRes = await embeddingClient.embeddings.create({
-    model: process.env.AZURE_EMBEDDING_DEPLOYMENT_ID,
-    input: inputs
-  });
-  const results = await Promise.all(embRes.data.map(e =>
-    pineIndex.namespace('notion').query({ vector: e.embedding, topK, includeMetadata: true })
+  const vectors = await embed(inputs);
+  const results = await Promise.all(vectors.map(vector =>
+    pineIndex.namespace('notion').query({ vector, topK, includeMetadata: true })
   ));
 
   const best = new Map();
@@ -113,4 +115,4 @@ async function retrieveContext(questions, topK = 12) {
   })));
 }
 
-module.exports = { retrieveContext };
+module.exports = { retrieveContext, embed };
